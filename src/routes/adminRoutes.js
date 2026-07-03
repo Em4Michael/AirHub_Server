@@ -1,5 +1,6 @@
 const express = require('express');
-const router = express.Router();
+const router  = express.Router();
+
 const { getTopEarners } = require('../controllers/userController');
 
 const {
@@ -31,6 +32,8 @@ const {
   updateWeeklyPayment,
 } = require('../controllers/paymentController');
 
+const { getAdminEarnings } = require('../controllers/adminEarningsController');
+
 const { protect, authorize } = require('../middleware/auth');
 const {
   createProfileValidation,
@@ -48,31 +51,26 @@ router.use(authorize('admin', 'superadmin'));
 
 // ── User Management ───────────────────────────────────────────────────────────
 
-router.get('/pending-users',              getPendingUsers);
-router.put('/approve/:id',  mongoIdParam('id'), approveUser);
-router.put('/reject/:id',   mongoIdParam('id'), approveUser);
+router.get('/pending-users',                           getPendingUsers);
+router.put('/approve/:id',  mongoIdParam('id'),        approveUser);
+router.put('/reject/:id',   mongoIdParam('id'),        approveUser);
 
-router.get('/users',                      getAllUsers);
-router.get('/users/:id',    mongoIdParam('id'), getUserById);
+router.get('/users',                                   getAllUsers);
+router.get('/users/:id',          mongoIdParam('id'), getUserById);
 router.get('/users/:id/stats',    mongoIdParam('id'), getUserStats);
 router.get('/users/:id/earnings', mongoIdParam('id'), getUserEarnings);
 
-// Payment history for a specific user (used on user-details page)
 router.get('/users/:id/weekly-payments', mongoIdParam('id'), getUserWeeklyPayments);
-
-// Pay the pending bonus for a user
-//   → merges bonus into latest unpaid week, or current week if all paid
-router.post('/users/:userId/mark-bonus-paid', markBonusPaid);
+router.post('/users/:userId/mark-bonus-paid',          markBonusPaid);
 
 // ── Profile Management ────────────────────────────────────────────────────────
 
-router.post('/profile',        createProfileValidation,  createProfile);
-router.get('/profiles',        paginationQuery,           getProfiles);
-router.get('/profile/:id',     mongoIdParam('id'),        getProfileById);
-router.put('/profile/:id',     mongoIdParam('id'), updateProfileValidation, updateProfile);
+router.post('/profile',      createProfileValidation,                      createProfile);
+router.get('/profiles',      paginationQuery,                              getProfiles);
+router.get('/profile/:id',   mongoIdParam('id'),                           getProfileById);
+router.put('/profile/:id',   mongoIdParam('id'), updateProfileValidation,  updateProfile);
 
-// Delete profile + its entries
-router.delete('/profile/:id',  mongoIdParam('id'), async (req, res, next) => {
+router.delete('/profile/:id', mongoIdParam('id'), async (req, res, next) => {
   try {
     const Profile = require('../models/Profile');
     const Entry   = require('../models/Entry');
@@ -90,8 +88,8 @@ router.get('/ranked-profiles', dateRangeQuery, getRankedProfiles);
 
 // ── Entry Management ──────────────────────────────────────────────────────────
 
-router.get('/entries',      paginationQuery, dateRangeQuery, getEntries);
-router.post('/vet-entry',   vetEntryValidation, vetEntry);
+router.get('/entries',    paginationQuery, dateRangeQuery, getEntries);
+router.post('/vet-entry', vetEntryValidation,              vetEntry);
 
 router.delete('/entries/:id', mongoIdParam('id'), async (req, res, next) => {
   try {
@@ -106,20 +104,20 @@ router.delete('/entries/:id', mongoIdParam('id'), async (req, res, next) => {
 // ── Worker Reassignment ───────────────────────────────────────────────────────
 
 router.put('/reassign',    reassignWorkerValidation, reassignWorker);
-router.delete('/reassign/:profileId/:assignmentId', removeTemporaryAssignment);
+router.delete('/reassign/:profileId/:assignmentId',  removeTemporaryAssignment);
 
 // ── Payment Management ────────────────────────────────────────────────────────
 
-router.get('/weekly-payments',                          paginationQuery, getWeeklyPayments);
-router.post('/mark-week-paid',                          markWeekAsPaid);
-router.put('/weekly-payments/:paymentId/approve',       approvePayment);
-router.put('/weekly-payments/:paymentId/deny',          denyPayment);
-router.put('/weekly-payments/:paymentId',               updateWeeklyPayment);
+router.get('/weekly-payments',                        paginationQuery, getWeeklyPayments);
+router.post('/mark-week-paid',                        markWeekAsPaid);
+router.put('/weekly-payments/:paymentId/approve',     approvePayment);
+router.put('/weekly-payments/:paymentId/deny',        denyPayment);
+router.put('/weekly-payments/:paymentId',             updateWeeklyPayment);
 
 // ── Statistics ────────────────────────────────────────────────────────────────
 
-router.get('/worker-stats', dateRangeQuery, getWorkerStats);
-
-router.get('/top-earners', getTopEarners);
+router.get('/worker-stats',   dateRangeQuery, getWorkerStats);
+router.get('/top-earners',                    getTopEarners);
+router.get('/admin-earnings',                 getAdminEarnings);
 
 module.exports = router;

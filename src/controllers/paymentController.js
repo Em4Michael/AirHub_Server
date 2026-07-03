@@ -1,10 +1,14 @@
 const WeeklyPayment = require('../models/Payment');
-const Entry = require('../models/Entry');
-const User = require('../models/User');
-const Benchmark = require('../models/Benchmark');
-const Bonus = require('../models/Bonus');
+const Entry         = require('../models/Entry');
+const User          = require('../models/User');
+const Benchmark     = require('../models/Benchmark');
+const Bonus         = require('../models/Bonus');
 const { asyncHandler, ApiError } = require('../middleware/errorHandler');
 const mongoose = require('mongoose');
+
+// ---------------------------------------------------------------------------
+// Weekly Payments
+// ---------------------------------------------------------------------------
 
 /**
  * @route   GET /api/admin/weekly-payments
@@ -31,7 +35,14 @@ const getWeeklyPayments = asyncHandler(async (req, res) => {
 
   const total = await WeeklyPayment.countDocuments(query);
 
-  res.json({ success: true, count: payments.length, total, page: parseInt(page), pages: Math.ceil(total / limit), data: payments });
+  res.json({
+    success: true,
+    count: payments.length,
+    total,
+    page:  parseInt(page),
+    pages: Math.ceil(total / limit),
+    data:  payments,
+  });
 });
 
 /**
@@ -55,7 +66,14 @@ const getUserWeeklyPayments = asyncHandler(async (req, res) => {
 
   const total = await WeeklyPayment.countDocuments(query);
 
-  res.json({ success: true, count: payments.length, total, page: parseInt(page), pages: Math.ceil(total / limit), data: payments });
+  res.json({
+    success: true,
+    count: payments.length,
+    total,
+    page:  parseInt(page),
+    pages: Math.ceil(total / limit),
+    data:  payments,
+  });
 });
 
 /**
@@ -98,10 +116,6 @@ const denyPayment = asyncHandler(async (req, res) => {
 });
 
 /**
- * @desc    Mark a specific week as paid.
- *          Merges ALL pending Bonus records for this user into the payment,
- *          then marks them as 'merged' in the Bonus collection.
- *          Also clears user.extraBonus.
  * @route   POST /api/admin/mark-week-paid
  */
 const markWeekAsPaid = asyncHandler(async (req, res) => {
@@ -115,15 +129,13 @@ const markWeekAsPaid = asyncHandler(async (req, res) => {
   const { weekStart, weekEnd } = WeeklyPayment.getWeekBoundaries(new Date(weekStartStr), weekStartDay);
   const { weekNumber, year }   = WeeklyPayment.getWeekNumberAndYear(weekStart);
 
-  // Collect all pending bonuses from Bonus collection
-  const pendingBonuses = await Bonus.find({ user: userId, status: 'pending' });
+  const pendingBonuses   = await Bonus.find({ user: userId, status: 'pending' });
   const extraBonus       = pendingBonuses.reduce((sum, b) => sum + b.amount, 0);
   const extraBonusReason = pendingBonuses.map((b) => b.reason).join('; ');
 
   let payment = await WeeklyPayment.findOne({ user: userId, weekStart, paymentType: 'regular' });
 
   if (!payment) {
-    // Build from approved entries
     const agg = await Entry.aggregate([
       {
         $match: {
@@ -135,9 +147,9 @@ const markWeekAsPaid = asyncHandler(async (req, res) => {
       {
         $group: {
           _id:        null,
-          totalHours: { $sum:  { $ifNull: ['$adminTime',    '$time']    } },
-          avgQuality: { $avg:  { $ifNull: ['$adminQuality', '$quality'] } },
-          entryCount: { $sum:  1 },
+          totalHours: { $sum: { $ifNull: ['$adminTime', '$time']       } },
+          avgQuality: { $avg: { $ifNull: ['$adminQuality', '$quality'] } },
+          entryCount: { $sum: 1 },
         },
       },
     ]);
@@ -173,13 +185,11 @@ const markWeekAsPaid = asyncHandler(async (req, res) => {
   payment.paidBy   = req.user._id;
   await payment.save();
 
-  // Mark bonuses as merged
   if (pendingBonuses.length > 0) {
     await Bonus.updateMany(
       { _id: { $in: pendingBonuses.map((b) => b._id) } },
       { status: 'merged', mergedIntoPayment: payment._id, mergedAt: new Date() }
     );
-    // Clear user.extraBonus
     await User.findByIdAndUpdate(userId, { $set: { extraBonus: 0, extraBonusReason: '' } });
   }
 
@@ -187,19 +197,6 @@ const markWeekAsPaid = asyncHandler(async (req, res) => {
 });
 
 /**
- * @desc    Pay the pending bonus for a user.
- *
- *          Reads pending bonuses from the Bonus collection (not WeeklyPayment).
- *          No duplicate-key risk since we're only writing to WeeklyPayment once.
- *
- *          CASE A — an unpaid regular week exists:
- *            → merge all pending Bonus records into it, mark it paid.
- *
- *          CASE B — all regular weeks already paid:
- *            → leave bonuses in Bonus collection (status='pending').
- *              They auto-merge when markWeekAsPaid is next called.
- *            → return pending=true so frontend shows the right message.
- *
  * @route   POST /api/admin/users/:userId/mark-bonus-paid
  */
 const markBonusPaid = asyncHandler(async (req, res) => {
@@ -208,14 +205,12 @@ const markBonusPaid = asyncHandler(async (req, res) => {
   const user = await User.findById(userId);
   if (!user) throw new ApiError('User not found', 404);
 
-  // Read from Bonus collection — no WeeklyPayment index conflicts possible
   const pendingBonuses = await Bonus.find({ user: userId, status: 'pending' });
   if (pendingBonuses.length === 0) throw new ApiError('No pending bonuses for this user', 400);
 
   const totalBonus   = pendingBonuses.reduce((sum, b) => sum + b.amount, 0);
   const bonusReasons = pendingBonuses.map((b) => b.reason).join('; ');
 
-  // ── Case A: merge into the most recent unpaid regular week ────────────────
   const unpaidWeek = await WeeklyPayment.findOne({
     user:        userId,
     paid:        { $ne: true },
@@ -235,13 +230,10 @@ const markBonusPaid = asyncHandler(async (req, res) => {
     unpaidWeek.denialReason     = undefined;
     await unpaidWeek.save();
 
-    // Mark all pending bonuses as merged
     await Bonus.updateMany(
       { _id: { $in: pendingBonuses.map((b) => b._id) } },
       { status: 'merged', mergedIntoPayment: unpaidWeek._id, mergedAt: new Date() }
     );
-
-    // Clear user.extraBonus
     await User.findByIdAndUpdate(userId, { $set: { extraBonus: 0, extraBonusReason: '' } });
 
     return res.json({
@@ -252,17 +244,11 @@ const markBonusPaid = asyncHandler(async (req, res) => {
     });
   }
 
-  // ── Case B: all weeks paid — bonuses stay pending until next pay run ───────
   return res.json({
     success: true,
     pending: true,
     message: `All weeks are currently paid. Bonus of ₦${totalBonus} is queued and will automatically be included in the next weekly payment.`,
-    data: {
-      pendingBonuses,
-      totalBonus,
-      bonusReasons,
-      status: 'queued_for_next_week',
-    },
+    data: { pendingBonuses, totalBonus, bonusReasons, status: 'queued_for_next_week' },
   });
 });
 
@@ -274,9 +260,9 @@ const updateWeeklyPayment = asyncHandler(async (req, res) => {
   if (!payment) throw new ApiError('Payment not found', 404);
 
   const { status, extraBonus, extraBonusReason, notes } = req.body;
-  if (status !== undefined)  payment.status           = status;
-  if (extraBonusReason)      payment.extraBonusReason = extraBonusReason;
-  if (notes !== undefined)   payment.adminNotes       = notes;
+  if (status !== undefined) payment.status           = status;
+  if (extraBonusReason)     payment.extraBonusReason = extraBonusReason;
+  if (notes !== undefined)  payment.adminNotes       = notes;
 
   if (extraBonus !== undefined) {
     payment.extraBonus    = Number(extraBonus);
@@ -297,7 +283,6 @@ const generateWeeklyPayments = asyncHandler(async (req, res) => {
   const start = new Date(weekStart);
   const end   = new Date(weekEnd);
   const { weekNumber, year } = WeeklyPayment.getWeekNumberAndYear(start);
-
   const benchmark = (await Benchmark.getCurrentBenchmark()) || (await Benchmark.getLatestBenchmark());
 
   const workers = await Entry.aggregate([
@@ -314,11 +299,11 @@ const generateWeeklyPayments = asyncHandler(async (req, res) => {
       { $match: { worker: workerId, date: { $gte: start, $lte: end }, adminApproved: true } },
       {
         $group: {
-          _id: null,
-          totalHours: { $sum:  { $ifNull: ['$adminTime', '$time'] } },
-          avgQuality: { $avg:  { $ifNull: ['$adminQuality', '$quality'] } },
-          entryCount: { $sum:  1 },
-          avgTime:    { $avg:  { $ifNull: ['$adminTime', '$time'] } },
+          _id:        null,
+          totalHours: { $sum: { $ifNull: ['$adminTime', '$time']    } },
+          avgQuality: { $avg: { $ifNull: ['$adminQuality', '$quality'] } },
+          entryCount: { $sum: 1 },
+          avgTime:    { $avg: { $ifNull: ['$adminTime', '$time']    } },
         },
       },
     ]);
@@ -332,7 +317,12 @@ const generateWeeklyPayments = asyncHandler(async (req, res) => {
     }
   }
 
-  res.json({ success: true, message: `Generated ${generated.length} payment records`, count: generated.length, data: generated });
+  res.json({
+    success: true,
+    message: `Generated ${generated.length} payment records`,
+    count:   generated.length,
+    data:    generated,
+  });
 });
 
 module.exports = {

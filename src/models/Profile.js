@@ -81,19 +81,42 @@ const profileSchema = new mongoose.Schema(
       type: Boolean,
       default: true,
     },
+
+    // ── Admin earnings config ─────────────────────────────────────────────────
+    /**
+     * Custom admin cut percentage for this account (0–100).
+     * null = use the platform default (currently 25%).
+     * Example: 30 means admin earns 30% of the worker's payout for this account.
+     */
+    adminCutPercentage: {
+      type: Number,
+      default: null,
+      min: [0, 'Admin cut cannot be negative'],
+      max: [100, 'Admin cut cannot exceed 100%'],
+    },
+    /**
+     * When true this account is excluded from admin earnings calculations.
+     * Workers assigned to it still get paid normally; admin simply doesn't
+     * take a cut from payments linked to this profile.
+     */
+    isTerminated: {
+      type: Boolean,
+      default: false,
+    },
+
     // Aggregated performance stats (recalculated on each entry save)
-    totalTimeLogged: { type: Number, default: 0 },
-    totalQualityScore: { type: Number, default: 0 },
-    averageQuality: { type: Number, default: 0 },
-    averageTime: { type: Number, default: 0 },
+    totalTimeLogged:    { type: Number, default: 0 },
+    totalQualityScore:  { type: Number, default: 0 },
+    averageQuality:     { type: Number, default: 0 },
+    averageTime:        { type: Number, default: 0 },
     overallPerformance: { type: Number, default: 0 },
-    entryCount: { type: Number, default: 0 },
-    adminVettedTime: { type: Number, default: 0 },
+    entryCount:         { type: Number, default: 0 },
+    adminVettedTime:    { type: Number, default: 0 },
     adminVettedQuality: { type: Number, default: 0 },
   },
   {
     timestamps: true,
-    toJSON: { virtuals: true },
+    toJSON:   { virtuals: true },
     toObject: { virtuals: true },
   }
 );
@@ -102,6 +125,7 @@ profileSchema.index({ overallPerformance: -1 });
 profileSchema.index({ defaultWorker: 1 });
 profileSchema.index({ secondWorker: 1 });
 profileSchema.index({ email: 1 });
+profileSchema.index({ isTerminated: 1 });
 
 /**
  * Returns the effective worker(s) right now.
@@ -111,14 +135,12 @@ profileSchema.index({ email: 1 });
  * Returns an array of worker ObjectIds currently assigned.
  */
 profileSchema.methods.getActiveWorkers = function () {
-  const now = new Date();
+  const now     = new Date();
   const workers = new Set();
 
-  // Add permanent workers
   if (this.defaultWorker) workers.add(this.defaultWorker.toString());
-  if (this.secondWorker) workers.add(this.secondWorker.toString());
+  if (this.secondWorker)  workers.add(this.secondWorker.toString());
 
-  // Add any active temporary assignments
   this.temporaryAssignments.forEach((a) => {
     if (a.startDate <= now && a.endDate >= now) {
       workers.add(a.worker.toString());
@@ -134,7 +156,7 @@ profileSchema.methods.getActiveWorkers = function () {
  * Returns defaultWorker (or active temp assignment's worker if one exists).
  */
 profileSchema.methods.getCurrentWorker = function () {
-  const now = new Date();
+  const now             = new Date();
   const activeAssignment = this.temporaryAssignments.find(
     (a) => a.startDate <= now && a.endDate >= now
   );
@@ -149,10 +171,22 @@ profileSchema.methods.isWorkerAssigned = function (workerId) {
   return this.getActiveWorkers().includes(workerId.toString());
 };
 
+/**
+ * Resolves the effective admin cut as a fraction (0–1) for this profile.
+ * Used server-side when computing payment breakdowns.
+ *
+ * @param {number} platformDefault - fraction, e.g. 0.25 for 25%
+ */
+profileSchema.methods.getAdminCutRate = function (platformDefault = 0.25) {
+  if (this.isTerminated) return 0;
+  if (this.adminCutPercentage != null) return this.adminCutPercentage / 100;
+  return platformDefault;
+};
+
 // Hash password before saving
 profileSchema.pre('save', async function (next) {
   if (!this.isModified('password')) return next();
-  const salt = await bcrypt.genSalt(12);
+  const salt    = await bcrypt.genSalt(12);
   this.password = await bcrypt.hash(this.password, salt);
   next();
 });
@@ -168,36 +202,36 @@ profileSchema.statics.updatePerformanceStats = async function (profileId) {
   const stats = await Entry.aggregate([
     {
       $match: {
-        profile: new mongoose.Types.ObjectId(profileId),
-        adminApproved: true, // ← Only approved work affects profile stats
+        profile:       new mongoose.Types.ObjectId(profileId),
+        adminApproved: true,
       },
     },
     {
       $group: {
-        _id: '$profile',
-        totalTime: { $sum: { $ifNull: ['$adminTime', '$time'] } },
-        totalQuality: { $sum: { $ifNull: ['$adminQuality', '$quality'] } },
-        avgTime: { $avg: { $ifNull: ['$adminTime', '$time'] } },
-        avgQuality: { $avg: { $ifNull: ['$adminQuality', '$quality'] } },
-        count: { $sum: 1 },
-        adminTotalTime: { $sum: { $ifNull: ['$adminTime', '$time'] } },
+        _id:               '$profile',
+        totalTime:         { $sum: { $ifNull: ['$adminTime',    '$time']    } },
+        totalQuality:      { $sum: { $ifNull: ['$adminQuality', '$quality'] } },
+        avgTime:           { $avg: { $ifNull: ['$adminTime',    '$time']    } },
+        avgQuality:        { $avg: { $ifNull: ['$adminQuality', '$quality'] } },
+        count:             { $sum: 1 },
+        adminTotalTime:    { $sum: { $ifNull: ['$adminTime',    '$time']    } },
         adminTotalQuality: { $sum: { $ifNull: ['$adminQuality', '$quality'] } },
       },
     },
   ]);
 
   if (stats.length > 0) {
-    const stat = stats[0];
+    const stat              = stats[0];
     const overallPerformance = stat.avgQuality * 0.6 + stat.avgTime * 0.4;
 
     await this.findByIdAndUpdate(profileId, {
-      totalTimeLogged: stat.totalTime,
-      totalQualityScore: stat.totalQuality,
-      averageTime: Math.round(stat.avgTime * 100) / 100,
-      averageQuality: Math.round(stat.avgQuality * 100) / 100,
+      totalTimeLogged:    stat.totalTime,
+      totalQualityScore:  stat.totalQuality,
+      averageTime:        Math.round(stat.avgTime    * 100) / 100,
+      averageQuality:     Math.round(stat.avgQuality * 100) / 100,
       overallPerformance: Math.round(overallPerformance * 100) / 100,
-      entryCount: stat.count,
-      adminVettedTime: stat.adminTotalTime,
+      entryCount:         stat.count,
+      adminVettedTime:    stat.adminTotalTime,
       adminVettedQuality: stat.adminTotalQuality,
     });
   }

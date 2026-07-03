@@ -71,10 +71,6 @@ const updatePasswordValidation = [
 ];
 
 // ---------------------------------------------------------------------------
-// Profile photo — validated by multer; no body validation needed here
-// ---------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------
 // Profile (client account)
 // ---------------------------------------------------------------------------
 
@@ -84,10 +80,6 @@ const createProfileValidation = [
     .isEmail()
     .withMessage('Please provide a valid email')
     .normalizeEmail(),
-  /**
-   * Password is OPTIONAL — if omitted, the controller auto-generates one.
-   * Spec: "Generate a random password if not provided."
-   */
   body('password')
     .optional()
     .isLength({ min: 6 })
@@ -97,9 +89,6 @@ const createProfileValidation = [
   body('country').trim().notEmpty().withMessage('Country is required'),
   body('accountBearerName').trim().notEmpty().withMessage('Account bearer name is required'),
   body('defaultWorker').optional().isMongoId().withMessage('Invalid defaultWorker ID'),
-  /**
-   * Optional second worker — spec allows up to 2 concurrent workers per profile.
-   */
   body('secondWorker').optional().isMongoId().withMessage('Invalid secondWorker ID'),
   handleValidationErrors,
 ];
@@ -123,8 +112,40 @@ const updateProfileValidation = [
     .trim()
     .notEmpty()
     .withMessage('Account bearer name cannot be empty'),
-  body('defaultWorker').optional().isMongoId().withMessage('Invalid defaultWorker ID'),
-  body('secondWorker').optional().isMongoId().withMessage('Invalid secondWorker ID'),
+  body('defaultWorker')
+    .optional({ nullable: true })
+    .custom((value) => {
+      if (value === null) return true; // null clears the worker
+      if (typeof value !== 'string' || !/^[a-fA-F0-9]{24}$/.test(value))
+        throw new Error('Invalid defaultWorker ID');
+      return true;
+    }),
+  body('secondWorker')
+    .optional({ nullable: true })
+    .custom((value) => {
+      if (value === null) return true; // null clears the worker
+      if (typeof value !== 'string' || !/^[a-fA-F0-9]{24}$/.test(value))
+        throw new Error('Invalid secondWorker ID');
+      return true;
+    }),
+  body('isActive').optional().isBoolean().withMessage('isActive must be a boolean'),
+
+  // ── Admin earnings config ──────────────────────────────────────────────────
+  body('adminCutPercentage')
+    .optional({ nullable: true })
+    .custom((value) => {
+      if (value === null) return true; // null = use platform default
+      const num = Number(value);
+      if (isNaN(num) || num < 0 || num > 100) {
+        throw new Error('Admin cut must be a number between 0 and 100');
+      }
+      return true;
+    }),
+  body('isTerminated')
+    .optional()
+    .isBoolean()
+    .withMessage('isTerminated must be a boolean'),
+
   handleValidationErrors,
 ];
 
@@ -201,11 +222,6 @@ const benchmarkValidation = [
         throw new Error('End date must be after start date');
       return true;
     }),
-  /**
-   * payPerHour — optional. When set, all earnings calculations for this
-   * benchmark period will use this rate instead of the HOURLY_RATE env var.
-   * Falls back to: HOURLY_RATE env → 2000 NGN default.
-   */
   body('payPerHour')
     .optional({ nullable: true })
     .isFloat({ min: 1 })
@@ -216,7 +232,7 @@ const benchmarkValidation = [
 ];
 
 // ---------------------------------------------------------------------------
-// User — bank details (routingNumber removed)
+// User — bank details
 // ---------------------------------------------------------------------------
 
 const updateBankDetailsValidation = [
@@ -235,7 +251,6 @@ const updateBankDetailsValidation = [
     .trim()
     .isLength({ max: 100 })
     .withMessage('Account name cannot exceed 100 characters'),
-  // routingNumber REMOVED from validation per spec
   handleValidationErrors,
 ];
 
@@ -254,7 +269,6 @@ const reassignWorkerValidation = [
     .optional()
     .isIn(['default', 'second'])
     .withMessage('slot must be "default" or "second"'),
-  // startDate/endDate only required for temporary assignments
   body('startDate')
     .if(body('permanent').not().equals('true'))
     .isISO8601()
@@ -281,10 +295,6 @@ const reassignWorkerValidation = [
 // User account creation — weekStartDay
 // ---------------------------------------------------------------------------
 
-/**
- * Validation for admin setting a user's weekStartDay (0-6, default 2 = Tuesday).
- * Used when creating or updating a user account.
- */
 const weekStartDayValidation = [
   body('weekStartDay')
     .optional()
@@ -306,8 +316,8 @@ const paginationQuery = [
   query('page').optional().isInt({ min: 1 }).withMessage('Page must be a positive integer'),
   query('limit')
     .optional()
-    .isInt({ min: 1, max: 500 })
-    .withMessage('Limit must be between 1 and 100'),
+    .isInt({ min: 1, max: 2000 })
+    .withMessage('Limit must be between 1 and 2000'),
   query('sort').optional().isString().withMessage('Sort must be a string'),
   handleValidationErrors,
 ];
@@ -337,4 +347,4 @@ module.exports = {
   mongoIdParam,
   paginationQuery,
   dateRangeQuery,
-}; 
+};

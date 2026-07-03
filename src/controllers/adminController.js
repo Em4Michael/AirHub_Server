@@ -139,11 +139,30 @@ const createProfile = asyncHandler(async (req, res) => {
   });
 });
 
+
+
 const updateProfile = asyncHandler(async (req, res) => {
   const profile = await Profile.findById(req.params.id);
   if (!profile) throw new ApiError('Profile not found', 404);
-  const allowed = ['email', 'password', 'fullName', 'state', 'country', 'accountBearerName', 'defaultWorker', 'secondWorker', 'isActive'];
-  allowed.forEach((field) => { if (req.body[field] !== undefined) profile[field] = req.body[field]; });
+
+  const allowed = [
+    'email',
+    'password',
+    'fullName',
+    'state',
+    'country',
+    'accountBearerName',
+    'defaultWorker',
+    'secondWorker',
+    'isActive',
+    'adminCutPercentage', // null = platform default (25%); 0–100 for custom rate
+    'isTerminated',       // true = excluded from admin earnings
+  ];
+
+  allowed.forEach((field) => {
+    if (req.body[field] !== undefined) profile[field] = req.body[field];
+  });
+
   await profile.save();
   res.json({ success: true, message: 'Profile updated', data: profile });
 });
@@ -440,6 +459,8 @@ const getUserEarnings = asyncHandler(async (req, res) => {
     },
   });
 });
+
+
 
 module.exports = {
   approveUser, getPendingUsers, getAllUsers, getUserById,
