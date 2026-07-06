@@ -22,6 +22,8 @@ const userRoutes = require('./routes/userRoutes');
 const adminRoutes = require('./routes/adminRoutes');
 const superAdminRoutes = require('./routes/superAdminRoutes');
 const paymentRoutes = require('./routes/paymentRoutes');
+const analystRoutes = require('./routes/analystRoutes');
+
 
 // Import error handlers
 const { errorHandler, notFound } = require('./middleware/errorHandler');
@@ -103,6 +105,8 @@ app.use('/api/user', userRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/payments', paymentRoutes);
 app.use('/api/superadmin', superAdminRoutes);
+app.use('/api/analyst', analystRoutes);
+
 
 // 404 handler
 app.use(notFound);

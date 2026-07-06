@@ -46,6 +46,19 @@ const userSchema = new mongoose.Schema(
       enum: ['pending', 'approved', 'revoked'],
       default: 'pending',
     },
+    analystApproved: {
+      type:    Boolean,
+      default: false,
+      // true = admin has added this user to the analyst worker pool
+    },
+
+    analystBadge: {
+      type:    Boolean,
+      default: false,
+      // true = user has been granted the analyst badge and can claim profiles.
+      // Admin sets this via PUT /admin/analyst/users/:id/badge
+      // analystApproved must also be true for full access.
+    },
     isApproved: {
       type: Boolean,
       default: false,
@@ -115,7 +128,6 @@ const userSchema = new mongoose.Schema(
 // ── Indexes ───────────────────────────────────────────────────────────────────
 
 // Original indexes
-userSchema.index({ email: 1 });
 userSchema.index({ role: 1, isApproved: 1 });
 userSchema.index({ passwordResetToken: 1, passwordResetExpires: 1 });
 
@@ -127,6 +139,13 @@ userSchema.index({ passwordResetToken: 1, passwordResetExpires: 1 });
 userSchema.index({ createdAt: -1 });                        // covers default sort
 userSchema.index({ role: 1,       createdAt: -1 });         // covers role-filtered list
 userSchema.index({ isApproved: 1, role: 1, createdAt: -1 }); // covers pending-users query
+
+// FIX: covers analyst admin's getAnalystUsers query —
+//      User.find({ role: 'user' }).sort({ name: 1 })
+//      Without this, MongoDB had no index for that role+name combination and
+//      fell back to an in-memory sort, which exceeded the 32MB limit on
+//      Atlas free-tier clusters (QueryExceededMemoryLimitNoDiskUseAllowed).
+userSchema.index({ role: 1, name: 1 });
 
 // ── Hooks ─────────────────────────────────────────────────────────────────────
 

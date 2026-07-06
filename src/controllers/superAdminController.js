@@ -6,6 +6,19 @@ const { asyncHandler, ApiError } = require('../middleware/errorHandler');
 
 // ---------------------------------------------------------------------------
 // User role management
+//
+// NOTE: These handlers now set an explicit `status` string ('approved' |
+// 'pending' | 'revoked') in addition to the isActive/isApproved booleans.
+// The frontend user list keys its Promote / Demote / Revoke / Restore buttons
+// off `user.status`, so keeping it in sync here means the buttons render and
+// behave correctly without relying on client-side derivation.
+//
+// If your User schema does not yet have a `status` field, add it:
+//   status: {
+//     type: String,
+//     enum: ['approved', 'pending', 'revoked'],
+//     default: 'pending',
+//   }
 // ---------------------------------------------------------------------------
 
 const promoteToAdmin = asyncHandler(async (req, res) => {
@@ -14,6 +27,8 @@ const promoteToAdmin = asyncHandler(async (req, res) => {
   if (user.role === 'superadmin') throw new ApiError('Cannot change superadmin role', 400);
   user.role = 'admin';
   user.isApproved = true;
+  user.isActive = true;
+  user.status = 'approved';
   await user.save();
   res.json({ success: true, message: 'User promoted to admin', data: user });
 });
@@ -23,6 +38,7 @@ const demoteToUser = asyncHandler(async (req, res) => {
   if (!user) throw new ApiError('User not found', 404);
   if (user.role === 'superadmin') throw new ApiError('Cannot demote superadmin', 400);
   user.role = 'user';
+  // Demotion keeps the account active/approved — only the role changes.
   await user.save();
   res.json({ success: true, message: 'User demoted to regular user', data: user });
 });
@@ -33,6 +49,7 @@ const revokeAccess = asyncHandler(async (req, res) => {
   if (user.role === 'superadmin') throw new ApiError('Cannot revoke superadmin access', 400);
   user.isActive = false;
   user.isApproved = false;
+  user.status = 'revoked';
   await user.save();
   res.json({ success: true, message: 'User access revoked', data: user });
 });
@@ -42,6 +59,7 @@ const restoreAccess = asyncHandler(async (req, res) => {
   if (!user) throw new ApiError('User not found', 404);
   user.isActive = true;
   user.isApproved = true;
+  user.status = 'approved';
   await user.save();
   res.json({ success: true, message: 'User access restored', data: user });
 });
@@ -57,7 +75,7 @@ const deleteUser = asyncHandler(async (req, res) => {
 const approveAllPending = asyncHandler(async (req, res) => {
   const result = await User.updateMany(
     { isApproved: false, role: 'user' },
-    { isApproved: true }
+    { isApproved: true, isActive: true, status: 'approved' }
   );
   res.json({
     success: true,
@@ -125,12 +143,6 @@ const deleteBenchmark = asyncHandler(async (req, res) => {
 // Bonus management — uses separate Bonus model (no WeeklyPayment conflicts)
 // ---------------------------------------------------------------------------
 
-/**
- * @desc  Add an extra bonus to a user.
- *        Saves to the Bonus collection (separate model, unique _id per bonus).
- *        Also updates user.extraBonus for dashboard display.
- * @route PUT /api/superadmin/bonus/:id
- */
 const addExtraBonus = asyncHandler(async (req, res) => {
   const { amount, reason } = req.body;
 
@@ -140,7 +152,6 @@ const addExtraBonus = asyncHandler(async (req, res) => {
   const user = await User.findById(req.params.id);
   if (!user) throw new ApiError('User not found', 404);
 
-  // Save to Bonus model — each call creates a new document with its own _id
   const bonus = await Bonus.create({
     user:      user._id,
     amount:    Number(amount),
@@ -149,7 +160,6 @@ const addExtraBonus = asyncHandler(async (req, res) => {
     createdBy: req.user._id,
   });
 
-  // Update user.extraBonus for dashboard display
   user.extraBonus       = (Number(user.extraBonus) || 0) + Number(amount);
   user.extraBonusReason = reason.trim();
   await user.save();
@@ -161,16 +171,10 @@ const addExtraBonus = asyncHandler(async (req, res) => {
   });
 });
 
-/**
- * @desc  Reset all pending bonuses for a user.
- *        Marks all pending Bonus records as 'reset' and clears user.extraBonus.
- * @route PUT /api/superadmin/bonus/:id/reset
- */
 const resetExtraBonus = asyncHandler(async (req, res) => {
   const user = await User.findById(req.params.id);
   if (!user) throw new ApiError('User not found', 404);
 
-  // Mark all pending bonuses as reset
   await Bonus.updateMany(
     { user: user._id, status: 'pending' },
     { status: 'reset' }
