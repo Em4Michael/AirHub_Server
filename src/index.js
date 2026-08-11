@@ -23,6 +23,7 @@ const adminRoutes = require('./routes/adminRoutes');
 const superAdminRoutes = require('./routes/superAdminRoutes');
 const paymentRoutes = require('./routes/paymentRoutes');
 const analystRoutes = require('./routes/analystRoutes');
+const transcriptionRoutes = require('./routes/transcriptionRoutes');
 
 
 // Import error handlers
@@ -106,6 +107,7 @@ app.use('/api/admin', adminRoutes);
 app.use('/api/payments', paymentRoutes);
 app.use('/api/superadmin', superAdminRoutes);
 app.use('/api/analyst', analystRoutes);
+app.use('/api/transcription', transcriptionRoutes);
 
 
 // 404 handler
