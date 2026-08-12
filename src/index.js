@@ -47,6 +47,7 @@ app.use(cors({
     'http://127.0.0.1:5500',        
     'http://localhost:5500',        
     'https://audio-cut.onrender.com',
+    'https://audio-cut-omega.vercel.app', 
   ],
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
