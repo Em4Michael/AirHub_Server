@@ -71,6 +71,11 @@ const userSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    ermisAccess: {
+      type: String,
+      enum: ["granted", "revoked", "paused"],
+      default: "revoked",
+    },
     isActive: {
       type: Boolean,
       default: true,

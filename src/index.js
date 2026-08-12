@@ -24,6 +24,7 @@ const superAdminRoutes = require('./routes/superAdminRoutes');
 const paymentRoutes = require('./routes/paymentRoutes');
 const analystRoutes = require('./routes/analystRoutes');
 const transcriptionRoutes = require('./routes/transcriptionRoutes');
+const ermisRoutes = require('./routes/ermisRoutes');
 
 
 // Import error handlers
@@ -43,6 +44,9 @@ app.use(cors({
     'http://localhost:3000',
     'http://127.0.0.1:3000',
     'https://air-hub-mu.vercel.app',
+    'http://127.0.0.1:5500',        
+    'http://localhost:5500',        
+    'https://audio-cut.onrender.com',
   ],
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
@@ -108,7 +112,7 @@ app.use('/api/payments', paymentRoutes);
 app.use('/api/superadmin', superAdminRoutes);
 app.use('/api/analyst', analystRoutes);
 app.use('/api/transcription', transcriptionRoutes);
-
+app.use('/api/ermis', ermisRoutes);
 
 // 404 handler
 app.use(notFound);
