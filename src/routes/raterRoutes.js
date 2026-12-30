@@ -5,6 +5,7 @@ const manage = require('../controllers/raterAdminController');
 const analysis = require('../controllers/raterAnalysisController');
 const { usage } = require('../controllers/raterUsageController');
 const quiz = require('../controllers/raterQuizController');
+const partner = require('../controllers/raterPartnerController');
 
 const isAdmin = (user) => ['admin', 'superadmin'].includes(user.role);
 
@@ -30,6 +31,9 @@ router.post('/analysis', needsAccess, analysis.create);
 router.get('/analysis', needsAccess, analysis.list);
 router.get('/analysis/:id', needsAccess, analysis.read);
 
+// A partner's own earnings. The controller checks the partner badge.
+router.get('/partner', partner.mine);
+
 // Quiz.
 router.get('/quizzes', needsAccess, quiz.list);
 router.get('/quizzes/:id', needsAccess, quiz.read);
@@ -43,6 +47,7 @@ router.delete('/admin/users/:userId/badge', admin, manage.setAccess(false));
 router.get('/admin/overview', admin, manage.overview);
 router.get('/admin/logs', admin, manage.listLogs);
 router.put('/admin/logs/:id', admin, manage.vetLog);
+router.get('/admin/profiles', admin, partner.profiles);
 router.get('/admin/quizzes', admin, quiz.adminList);
 router.post('/admin/quizzes', admin, quiz.create);
 router.get('/admin/quizzes/:id', admin, quiz.adminRead);
@@ -56,6 +61,13 @@ router.get('/super/settings', owner, manage.readSettings);
 router.get('/super/usage', owner, usage);
 router.put('/super/schedule', owner, manage.saveSchedule);
 router.put('/super/rate', owner, manage.setRate);
+router.get('/super/people', owner, partner.people);
+router.post('/super/people/:userId/partner', owner, partner.setPartnerBadge(true));
+router.delete('/super/people/:userId/partner', owner, partner.setPartnerBadge(false));
+router.post('/super/profiles', owner, partner.createProfile);
+router.put('/super/profiles/:id', owner, partner.updateProfile);
+router.post('/super/profiles/:id/income', owner, partner.saveIncome);
+router.delete('/super/income/:id', owner, partner.removeIncome);
 router.get('/super/periods/:start', owner, manage.payroll);
 router.post('/super/periods/:start/pay', owner, manage.pay);
 router.post('/super/bonuses', owner, manage.addBonus);

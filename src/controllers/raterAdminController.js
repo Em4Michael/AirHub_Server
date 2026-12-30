@@ -8,6 +8,7 @@ const { asyncHandler, ApiError } = require('../middleware/errorHandler');
 const { isSunday, periodFor, listPeriods, today } = require('../lib/period');
 const { money, rateFor, summarise } = require('../lib/pay');
 const { getSettings, assertOpen } = require('./raterController');
+const { ledger, totalsOf } = require('../lib/partner');
 
 
 // ── Who may work on US Rater ────────────────────────────────────────────────
@@ -41,7 +42,8 @@ const overview = asyncHandler(async (req, res) => {
   ]);
   const hourlyRate = period ? rateFor(settings.rates, period.start) : null;
   const totals = summarise(logs, hourlyRate);
-  res.json({ success: true, data: { raters, pendingLogs, period, hourlyRate, hours: totals.hours, earnings: totals.base } });
+  const company = totalsOf(await ledger()); // all periods with money recorded
+  res.json({ success: true, data: { raters, pendingLogs, period, hourlyRate, hours: totals.hours, earnings: totals.base, company } });
 });
 
 const listLogs = asyncHandler(async (req, res) => {

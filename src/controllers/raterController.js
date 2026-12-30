@@ -2,6 +2,7 @@ const TimeLog = require('../models/RaterTimeLog');
 const PaySettings = require('../models/RaterPaySettings');
 const Payout = require('../models/RaterPayout');
 const Bonus = require('../models/RaterBonus');
+const Profile = require('../models/RaterProfile');
 const { asyncHandler, ApiError } = require('../middleware/errorHandler');
 const { isDateString, periodFor, addDays, weekStart, today } = require('../lib/period');
 const { rateFor, summarise, money } = require('../lib/pay');
@@ -36,9 +37,12 @@ const summary = asyncHandler(async (req, res) => {
   ]);
   const hourlyRate = payout ? payout.hourlyRate : rateFor(settings.rates, period.start);
 
+  const profile = await Profile.findOne({ holder: req.user._id, active: true }).select('label');
+
   res.json({
     success: true,
     data: {
+      profile: profile?.label || null,
       today: now,
       anchorDate: settings.anchorDate,
       period,
@@ -65,6 +69,9 @@ const validateLog = ({ date, hours, quality }) => {
 };
 
 const createLog = asyncHandler(async (req, res) => {
+  if (!(await Profile.exists({ holder: req.user._id, active: true }))) {
+    throw new ApiError('You need an assigned profile before you can enter time. Ask the super admin.', 403);
+  }
   const fields = validateLog(req.body);
   await assertOpen(await getSettings(), req.user._id, fields.date);
   const thatWeek = { $gte: fields.date, $lte: addDays(fields.date, 6) };

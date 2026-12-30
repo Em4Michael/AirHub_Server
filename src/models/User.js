@@ -75,6 +75,7 @@ const userSchema = new mongoose.Schema(
   type: Boolean,
   default: false,
 },
+    partnerBadge: { type: Boolean, default: false },
     ermisAccess: {
       type: String,
       enum: ["granted", "revoked", "paused"],
