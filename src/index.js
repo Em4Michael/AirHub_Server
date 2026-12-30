@@ -49,6 +49,8 @@ app.use(cors({
     'http://localhost:5500',        
     'https://audio-cut.onrender.com',
     'https://audio-cut-omega.vercel.app', 
+    'https://airhub.org.uk',
+    'https://www.airhub.org.uk',
   ],
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
